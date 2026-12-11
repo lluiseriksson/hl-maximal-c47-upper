@@ -1,0 +1,34 @@
+name: Verify C47 World Record (C99+MPFR & Lean 4.36.0)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MPFR runtime & build C99 verifier
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpfr6 gcc python3
+          make verify/verify_c99_c47
+      - name: Run clean-room C99+MPFR+FE_UPWARD continuum verifier
+        run: |
+          OMP_NUM_THREADS=4 ./verify/verify_c99_c47 cert/cert_c47_world_record.json 36
+      - name: Run 8/8 adversarial negative controls
+        run: |
+          python3 verify/run_neg_controls.py cert/cert_c47_world_record.json ./verify/verify_c99_c47
+      - name: Install Lean 4.36.0 via elan & verify 28 standalone Init-only theorems
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          ! grep -rn "sorry\|native_decide\|admit" lean/*.lean
+          make verify-lean
+      - name: Verify SHA-256 manifest
+        run: |
+          sha256sum -c SHA256SUMS.txt
